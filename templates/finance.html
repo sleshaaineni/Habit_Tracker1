@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{% block title %}Finance Tracker{% endblock %}
+
+{% block content %}
+<h1 class="display-5 fw-bold mb-4">Finance Tracker</h1>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="finance-card spending">
+            <i class="bi bi-arrow-down-circle"></i>
+            <h3>₹{{ '%.2f'|format(spending) }}</h3>
+            <p>Total Spending</p>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="finance-card saving">
+            <i class="bi bi-arrow-up-circle"></i>
+            <h3>₹{{ '%.2f'|format(saving) }}</h3>
+            <p>Total Saving</p>
+        </div>
+    </div>
+</div>
+
+<button class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#transactionModal">
+    <i class="bi bi-plus"></i> Add Transaction
+</button>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5>Recent Transactions</h5>
+            </div>
+            <div class="card-body">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Category</th>
+                            <th>Amount</th>
+                            <th>Description</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in transactions %}
+                        <tr>
+                            <td>{{ t.date.strftime('%b %d') }}</td>
+                            <td>
+                                {% if t.type == 'spending' %}
+                                <span class="badge bg-danger">Spending</span>
+                                {% else %}
+                                <span class="badge bg-success">Saving</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ t.category }}</td>
+                            <td class="{% if t.type == 'spending' %}text-danger{% else %}text-success{% endif %}">
+                                ₹{{ '%.2f'|format(t.amount) }}
+                            </td>
+                            <td>{{ t.description }}</td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-danger" onclick="deleteTransaction({{ t.id }})">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5>Spending by Category</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="categoryChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Transaction Modal -->
+<div class="modal fade" id="transactionModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add Transaction</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">Date</label>
+                    <input type="date" class="form-control" id="transDate" value="{{ today.strftime('%Y-%m-%d') }}">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Type</label>
+                    <select class="form-select" id="transType">
+                        <option value="spending">Spending</option>
+                        <option value="saving">Saving</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Category</label>
+                    <input type="text" class="form-control" id="transCategory" placeholder="Food, Transport, etc.">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Amount</label>
+                    <input type="number" class="form-control" id="transAmount" step="0.01">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Description</label>
+                    <input type="text" class="form-control" id="transDescription">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="saveTransaction()">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function saveTransaction() {
+    const data = {
+        date: document.getElementById('transDate').value,
+        type: document.getElementById('transType').value,
+        category: document.getElementById('transCategory').value,
+        amount: document.getElementById('transAmount').value,
+        description: document.getElementById('transDescription').value
+    };
+    
+    fetch('/transactions/add', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+    }).then(() => location.reload());
+}
+
+function deleteTransaction(id) {
+    if (confirm('Delete this transaction?')) {
+        fetch(`/transactions/${id}/delete`, {method: 'POST'})
+            .then(() => location.reload());
+    }
+}
+
+// Category Chart
+const ctx = document.getElementById('categoryChart').getContext('2d');
+new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+        labels: [{% for cat, amt in spending_by_category.items() %}'{{ cat }}'{% if not loop.last %}, {% endif %}{% endfor %}],
+        datasets: [{
+            data: [{% for cat, amt in spending_by_category.items() %}{{ amt }}{% if not loop.last %}, {% endif %}{% endfor %}],
+            backgroundColor: ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899']
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: {
+                position: 'bottom'
+            }
+        }
+    }
+});
+</script>
+{% endblock %}
