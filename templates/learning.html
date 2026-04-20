@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}Learning - Essay Writing{% endblock %}
+
+{% block content %}
+<div class="learning-header mb-4">
+    <h1 class="display-5 fw-bold">Learning & Articulation</h1>
+    <p class="text-muted">Practice your writing and improve articulation skills</p>
+    <div class="stats-bar">
+        <span><i class="bi bi-file-text"></i> {{ essays|length }} Essays</span>
+        <span><i class="bi bi-fonts"></i> {{ total_words }} Total Words</span>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="typewriter-container">
+            <div class="typewriter-header">
+                <input type="text" class="essay-title-input" id="essayTitle" placeholder="Essay Title...">
+                <div class="typewriter-actions">
+                    <span class="word-counter" id="wordCount">0 words</span>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="clearEditor()">
+                        <i class="bi bi-x-circle"></i> Clear
+                    </button>
+                    <button class="btn btn-sm btn-primary" onclick="saveEssay()">
+                        <i class="bi bi-save"></i> Save
+                    </button>
+                </div>
+            </div>
+            <textarea class="typewriter-editor" id="essayContent" placeholder="Start writing your thoughts..."></textarea>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="essays-sidebar">
+            <h5 class="mb-3">Your Essays</h5>
+            {% if essays %}
+                {% for essay in essays %}
+                <div class="essay-card" onclick="loadEssay({{ essay.id }}, '{{ essay.title }}', `{{ essay.content|replace('`', '\\`')|replace('\n', '\\n') }}`)">
+                    <h6>{{ essay.title }}</h6>
+                    <small class="text-muted">
+                        {{ essay.word_count }} words • {{ essay.updated_at.strftime('%b %d, %Y') }}
+                    </small>
+                    <p class="essay-preview">{{ essay.content[:100] }}...</p>
+                    <button class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation(); deleteEssay({{ essay.id }})">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+                {% endfor %}
+            {% else %}
+                <p class="text-muted text-center">No essays yet. Start writing!</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentEssayId = null;
+const essayContent = document.getElementById('essayContent');
+const essayTitle = document.getElementById('essayTitle');
+const wordCount = document.getElementById('wordCount');
+
+// Word counter
+essayContent.addEventListener('input', function() {
+    const words = this.value.trim().split(/\s+/).filter(w => w.length > 0).length;
+    wordCount.textContent = words + ' words';
+});
+
+// Typewriter effect on focus
+essayContent.addEventListener('focus', function() {
+    this.classList.add('typing');
+});
+
+essayContent.addEventListener('blur', function() {
+    this.classList.remove('typing');
+});
+
+function saveEssay() {
+    const title = essayTitle.value.trim();
+    const content = essayContent.value.trim();
+    
+    if (!title || !content) {
+        alert('Please enter both title and content');
+        return;
+    }
+    
+    const url = currentEssayId ? `/essays/${currentEssayId}/update` : '/essays/add';
+    const data = { title, content };
+    
+    fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            alert('Essay saved successfully!');
+            location.reload();
+        }
+    });
+}
+
+function loadEssay(id, title, content) {
+    currentEssayId = id;
+    essayTitle.value = title;
+    essayContent.value = content;
+    
+    // Update word count
+    const words = content.trim().split(/\s+/).filter(w => w.length > 0).length;
+    wordCount.textContent = words + ' words';
+    
+    // Scroll to top
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function clearEditor() {
+    if (confirm('Clear the editor?')) {
+        currentEssayId = null;
+        essayTitle.value = '';
+        essayContent.value = '';
+        wordCount.textContent = '0 words';
+    }
+}
+
+function deleteEssay(id) {
+    if (confirm('Delete this essay?')) {
+        fetch(`/essays/${id}/delete`, { method: 'POST' })
+            .then(() => location.reload());
+    }
+}
+
+// Auto-save draft to localStorage
+setInterval(() => {
+    if (essayContent.value.trim()) {
+        localStorage.setItem('essayDraft', JSON.stringify({
+            title: essayTitle.value,
+            content: essayContent.value
+        }));
+    }
+}, 30000); // Every 30 seconds
+
+// Load draft on page load
+window.addEventListener('load', () => {
+    const draft = localStorage.getItem('essayDraft');
+    if (draft && !currentEssayId) {
+        const { title, content } = JSON.parse(draft);
+        if (confirm('Load saved draft?')) {
+            essayTitle.value = title;
+            essayContent.value = content;
+            essayContent.dispatchEvent(new Event('input'));
+        }
+    }
+});
+</script>
+{% endblock %}
