@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics - Comprehensive Dashboard{% endblock %}
+
+{% block content %}
+<h1 class="display-5 fw-bold mb-4">Comprehensive Analytics</h1>
+
+<!-- Summary Cards -->
+<div class="row g-4 mb-4">
+    <div class="col-md-3">
+        <div class="stat-card">
+            <i class="bi bi-graph-up-arrow text-primary"></i>
+            {% set total_score = stats|map(attribute='score')|select|sum %}
+            {% set count = stats|length %}
+            <h3>{{ '%.1f'|format(total_score / count if count > 0 else 0) }}</h3>
+            <p>Avg Task Score</p>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <i class="bi bi-wallet2 text-success"></i>
+            <h3>₹{{ '%.0f'|format(total_saving - total_spending) }}</h3>
+            <p>Net Savings</p>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <i class="bi bi-journal-text text-info"></i>
+            <h3>{{ journal_count }}</h3>
+            <p>Journal Entries</p>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <i class="bi bi-check-circle text-success"></i>
+            {% set great_days = namespace(value=0) %}
+            {% for stat in stats %}
+                {% if stat.score and stat.score > 70 %}
+                    {% set great_days.value = great_days.value + 1 %}
+                {% endif %}
+            {% endfor %}
+            <h3>{{ great_days.value }}</h3>
+            <p>Great Days (>70)</p>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="chart-container">
+            <h4 class="mb-4">Task Performance (Last 30 Days)</h4>
+            <canvas id="performanceChart"></canvas>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="chart-container">
+            <h4 class="mb-4">Finance Overview</h4>
+            <canvas id="financeChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Detailed Stats -->
+<div class="row g-4">
+    <div class="col-md-4">
+        <div class="stat-card">
+            <h5>Task Completion</h5>
+            <hr>
+            <div class="d-flex justify-content-between mb-2">
+                <span>Total Completed:</span>
+                <strong>{{ stats|map(attribute='completed_tasks')|select|sum|default(0) }}</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-2">
+                <span>Fixed Tasks Done:</span>
+                <strong>{{ stats|map(attribute='completed_fixed')|select|sum|default(0) }}</strong>
+            </div>
+            <div class="d-flex justify-content-between">
+                <span>Active Days:</span>
+                {% set active_count = namespace(value=0) %}
+                {% for stat in stats %}
+                    {% if stat.total_tasks and stat.total_tasks > 0 %}
+                        {% set active_count.value = active_count.value + 1 %}
+                    {% endif %}
+                {% endfor %}
+                <strong>{{ active_count.value }}</strong>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card">
+            <h5>Finance Summary</h5>
+            <hr>
+            <div class="d-flex justify-content-between mb-2">
+                <span>Total Spending:</span>
+                <strong class="text-danger">₹{{ '%.2f'|format(total_spending) }}</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-2">
+                <span>Total Saving:</span>
+                <strong class="text-success">₹{{ '%.2f'|format(total_saving) }}</strong>
+            </div>
+            <div class="d-flex justify-content-between">
+                <span>Net Balance:</span>
+                <strong class="{% if total_saving > total_spending %}text-success{% else %}text-danger{% endif %}">
+                    ₹{{ '%.2f'|format(total_saving - total_spending) }}
+                </strong>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card">
+            <h5>Productivity Insights</h5>
+            <hr>
+            <div class="d-flex justify-content-between mb-2">
+                <span>Best Score:</span>
+                <strong>{{ stats|map(attribute='score')|max|default(0)|round(1) }}</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-2">
+                <span>Consistency:</span>
+                {% set active_days = stats|selectattr('total_tasks', 'ne', None)|selectattr('total_tasks', 'gt', 0)|list|length %}
+                <strong>{{ '%.0f'|format((active_days / 30 * 100)) }}%</strong>
+            </div>
+            <div class="d-flex justify-content-between">
+                <span>Journal Days:</span>
+                <strong>{{ journal_count }}</strong>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Performance Chart
+const ctx1 = document.getElementById('performanceChart').getContext('2d');
+new Chart(ctx1, {
+    type: 'line',
+    data: {
+        labels: [{% for stat in stats %}'{{ stat.date.strftime("%m/%d") }}'{% if not loop.last %}, {% endif %}{% endfor %}],
+        datasets: [{
+            label: 'Daily Score',
+            data: [{% for stat in stats %}{{ stat.score }}{% if not loop.last %}, {% endif %}{% endfor %}],
+            borderColor: '#6366f1',
+            backgroundColor: 'rgba(99, 102, 241, 0.1)',
+            tension: 0.4,
+            fill: true
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        scales: {
+            y: {
+                beginAtZero: true,
+                max: 100
+            }
+        },
+        plugins: {
+            legend: {
+                display: false
+            }
+        }
+    }
+});
+
+// Finance Chart
+const ctx2 = document.getElementById('financeChart').getContext('2d');
+new Chart(ctx2, {
+    type: 'doughnut',
+    data: {
+        labels: ['Spending', 'Saving'],
+        datasets: [{
+            data: [{{ total_spending }}, {{ total_saving }}],
+            backgroundColor: ['#ef4444', '#10b981']
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: {
+                position: 'bottom'
+            }
+        }
+    }
+});
+</script>
+{% endblock %}
